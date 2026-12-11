@@ -24,7 +24,7 @@ public final class FallbackSettings {
 
     public static final List<String> DEFAULT_STATUSES = List.of("FAILED_DOWNLOAD", "INVALID_URL");
 
-    private static final FallbackSettings DISABLED = new FallbackSettings(false, Set.of(), List.of(), List.of(), false);
+    private static final FallbackSettings DISABLED = new FallbackSettings(false, Set.copyOf(DEFAULT_STATUSES), List.of(), List.of(), false);
 
     private final boolean enabled;
     private final Set<String> statuses;
@@ -74,13 +74,20 @@ public final class FallbackSettings {
      * Reads the settings from a {@code [fallback]} section. A missing section means fallback is disabled.
      */
     public static FallbackSettings from(@Nullable VelocityConfig section) {
-        if (section == null) return DISABLED;
-        final List<String> statuses = section.get("statuses") == null ? DEFAULT_STATUSES : section.getStringList("statuses");
-        return of(section.getBoolean("enabled", false),
-                statuses,
-                section.getStringList("mirrors"),
-                section.getStringList("commands"),
-                section.getBoolean("verify-mirrors", false));
+        return merge(DISABLED, section);
+    }
+
+    /**
+     * Overrides {@code base} with the keys present in {@code override} (e.g. {@code groups.<name>.fallback}).
+     * Keys missing from {@code override} keep the value of {@code base}.
+     */
+    public static FallbackSettings merge(FallbackSettings base, @Nullable VelocityConfig override) {
+        if (override == null) return base;
+        return of(override.get("enabled") != null ? override.getBoolean("enabled", base.enabled) : base.enabled,
+                override.get("statuses") != null ? override.getStringList("statuses") : base.statuses,
+                override.get("mirrors") != null ? override.getStringList("mirrors") : base.mirrors,
+                override.get("commands") != null ? override.getStringList("commands") : base.commands,
+                override.get("verify-mirrors") != null ? override.getBoolean("verify-mirrors", base.verifyMirrors) : base.verifyMirrors);
     }
 
     public boolean isEnabled() {

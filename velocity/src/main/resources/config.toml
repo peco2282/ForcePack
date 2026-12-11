@@ -82,6 +82,9 @@ debug = false
 # the same pack (same SHA-1 hash) is re-sent from the mirror URLs below, in order.
 # The configured actions (e.g. kick) only run once every mirror has failed.
 # Each mirror must serve exactly the same file as the original URL.
+# Any of these keys can be overridden for one pack by adding a "fallback" table to it,
+# e.g. [global-pack.fallback], [groups.<name>.fallback] or [servers.<name>.fallback].
+# Keys that are not set there keep the value of this section.
 [fallback]
     # Whether to enable the fallback
     enabled = false
