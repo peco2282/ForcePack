@@ -1,8 +1,6 @@
 package com.convallyria.forcepack.velocity.fallback;
 
 import com.convallyria.forcepack.api.resourcepack.ResourcePack;
-import com.convallyria.forcepack.api.utils.HashingUtil;
-import com.convallyria.forcepack.api.verification.ResourcePackURLData;
 import com.convallyria.forcepack.velocity.ForcePackVelocity;
 import com.convallyria.forcepack.velocity.config.VelocityConfig;
 import com.convallyria.forcepack.velocity.resourcepack.VelocityResourcePack;
@@ -12,8 +10,8 @@ import com.velocitypowered.api.event.player.PlayerResourcePackStatusEvent;
 import com.velocitypowered.api.proxy.Player;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
+import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -69,8 +67,15 @@ public final class FallbackHandler {
             return;
         }
 
-        if (root.isVerifyMirrors() && !root.getMirrors().isEmpty()) {
-            verifyMirrors(root, plugin.getLoadedPackHashes());
+        final List<MirrorVerifier.Target> targets = new ArrayList<>();
+        for (ForcePackVelocity.LoadedPack pack : plugin.getLoadedPacks()) {
+            final FallbackSettings effective = getSettings(pack.section());
+            if (effective.isEnabled() && effective.isVerifyMirrors() && !effective.getMirrors().isEmpty()) {
+                targets.add(new MirrorVerifier.Target(pack.hash(), effective.getMirrors()));
+            }
+        }
+        if (!targets.isEmpty()) {
+            verifyMirrors(targets);
         }
     }
 
@@ -121,28 +126,17 @@ public final class FallbackHandler {
         }
     }
 
-    private void verifyMirrors(FallbackSettings settings, Collection<String> hashes) {
+    private void verifyMirrors(List<MirrorVerifier.Target> targets) {
+        // Async, so the proxy start (or reload) is not delayed by downloads
         plugin.getServer().getScheduler().buildTask(plugin, () -> {
-            int ok = 0;
+            final List<MirrorVerifier.Result> results = MirrorVerifier.verify(targets, MirrorVerifier.http());
             int failed = 0;
-            for (String hash : hashes) {
-                for (String template : settings.getMirrors()) {
-                    final String url = FallbackPlanner.expand(template, hash);
-                    try {
-                        final ResourcePackURLData data = HashingUtil.performPackCheck(url, hash);
-                        if (data.getUrlHash() != null && data.getUrlHash().equalsIgnoreCase(hash)) {
-                            ok++;
-                        } else {
-                            failed++;
-                            plugin.getLogger().warn("Fallback mirror {} does not serve {} correctly: hash mismatch ({})", url, hash, data.getUrlHash());
-                        }
-                    } catch (Exception e) {
-                        failed++;
-                        plugin.getLogger().warn("Fallback mirror {} does not serve {} correctly: {}", url, hash, e.toString());
-                    }
-                }
+            for (MirrorVerifier.Result result : results) {
+                if (result.ok()) continue;
+                failed++;
+                plugin.getLogger().warn("Fallback mirror {} does not serve {} correctly: {}", result.url(), result.hash(), result.reason());
             }
-            plugin.getLogger().info("Fallback mirror verification finished: {} ok, {} failed.", ok, failed);
+            plugin.getLogger().info("Fallback mirror verification finished: {} ok, {} failed.", results.size() - failed, failed);
         }).schedule();
     }
 

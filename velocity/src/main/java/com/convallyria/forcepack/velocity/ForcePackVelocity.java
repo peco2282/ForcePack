@@ -46,6 +46,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -666,22 +667,32 @@ public class ForcePackVelocity implements ForcePackPlatform {
     }
 
     /**
-     * Returns the distinct hashes of every loaded resource pack (excluding the unload pack).
+     * A loaded resource pack hash and the config section it was defined in
+     * ({@code global-pack}, {@code groups.<name>} or {@code servers.<name>}).
      */
-    public Set<String> getLoadedPackHashes() {
-        final Set<String> hashes = new LinkedHashSet<>();
+    public record LoadedPack(String hash, @Nullable VelocityConfig section) {
+    }
+
+    /**
+     * Returns every loaded resource pack (excluding the unload pack) with its config section.
+     */
+    public List<LoadedPack> getLoadedPacks() {
+        final List<LoadedPack> packs = new ArrayList<>();
+        final VelocityConfig servers = getConfig().getConfig("servers");
         for (ResourcePack pack : resourcePacks) {
             if (EMPTY_SERVER_NAME.equals(pack.getServer())) continue;
-            hashes.add(pack.getHash());
+            packs.add(new LoadedPack(pack.getHash(), servers == null ? null : servers.getConfig(pack.getServer())));
         }
+        final VelocityConfig globalPack = getConfig().getConfig("global-pack");
         for (ResourcePack pack : globalResourcePacks) {
-            hashes.add(pack.getHash());
+            packs.add(new LoadedPack(pack.getHash(), globalPack));
         }
+        final VelocityConfig groups = getConfig().getConfig("groups");
         for (GroupPackTemplate template : groupPackTemplates) {
-            hashes.add(template.hash);
+            packs.add(new LoadedPack(template.hash, groups == null ? null : groups.getConfig(template.group)));
         }
-        hashes.removeIf(hash -> hash == null || hash.isEmpty());
-        return hashes;
+        packs.removeIf(pack -> pack.hash() == null || pack.hash().isEmpty());
+        return packs;
     }
 
     public PackHandler getPackHandler() {
