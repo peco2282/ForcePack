@@ -1,6 +1,8 @@
 package com.convallyria.forcepack.velocity.fallback;
 
 import com.convallyria.forcepack.api.resourcepack.ResourcePack;
+import com.convallyria.forcepack.api.utils.HashingUtil;
+import com.convallyria.forcepack.api.verification.ResourcePackURLData;
 import com.convallyria.forcepack.velocity.ForcePackVelocity;
 import com.convallyria.forcepack.velocity.config.VelocityConfig;
 import com.convallyria.forcepack.velocity.resourcepack.VelocityResourcePack;
@@ -11,6 +13,7 @@ import com.velocitypowered.api.proxy.Player;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -53,6 +56,10 @@ public final class FallbackHandler {
         } else {
             plugin.getLogger().info("Resource pack fallback enabled with {} mirror(s) for statuses {}.", loaded.getMirrors().size(), loaded.getStatuses());
         }
+
+        if (loaded.isVerifyMirrors() && !loaded.getMirrors().isEmpty()) {
+            verifyMirrors(loaded, plugin.getLoadedPackHashes());
+        }
     }
 
     private void validateStatuses(List<String> configured) {
@@ -67,6 +74,31 @@ public final class FallbackHandler {
                 plugin.getLogger().warn("[fallback] unknown status '{}'. Valid values: {}", raw, known);
             }
         }
+    }
+
+    private void verifyMirrors(FallbackSettings settings, Collection<String> hashes) {
+        plugin.getServer().getScheduler().buildTask(plugin, () -> {
+            int ok = 0;
+            int failed = 0;
+            for (String hash : hashes) {
+                for (String template : settings.getMirrors()) {
+                    final String url = FallbackPlanner.expand(template, hash);
+                    try {
+                        final ResourcePackURLData data = HashingUtil.performPackCheck(url, hash);
+                        if (data.getUrlHash() != null && data.getUrlHash().equalsIgnoreCase(hash)) {
+                            ok++;
+                        } else {
+                            failed++;
+                            plugin.getLogger().warn("Fallback mirror {} does not serve {} correctly: hash mismatch ({})", url, hash, data.getUrlHash());
+                        }
+                    } catch (Exception e) {
+                        failed++;
+                        plugin.getLogger().warn("Fallback mirror {} does not serve {} correctly: {}", url, hash, e.toString());
+                    }
+                }
+            }
+            plugin.getLogger().info("Fallback mirror verification finished: {} ok, {} failed.", ok, failed);
+        }).schedule();
     }
 
     /**

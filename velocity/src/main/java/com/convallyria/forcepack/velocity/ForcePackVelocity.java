@@ -665,6 +665,25 @@ public class ForcePackVelocity implements ForcePackPlatform {
         return fallbackHandler;
     }
 
+    /**
+     * Returns the distinct hashes of every loaded resource pack (excluding the unload pack).
+     */
+    public Set<String> getLoadedPackHashes() {
+        final Set<String> hashes = new LinkedHashSet<>();
+        for (ResourcePack pack : resourcePacks) {
+            if (EMPTY_SERVER_NAME.equals(pack.getServer())) continue;
+            hashes.add(pack.getHash());
+        }
+        for (ResourcePack pack : globalResourcePacks) {
+            hashes.add(pack.getHash());
+        }
+        for (GroupPackTemplate template : groupPackTemplates) {
+            hashes.add(template.hash);
+        }
+        hashes.removeIf(hash -> hash == null || hash.isEmpty());
+        return hashes;
+    }
+
     public PackHandler getPackHandler() {
         return packHandler;
     }
