@@ -33,20 +33,28 @@ public final class VelocityResourcePack extends ResourcePack {
 
     @Override
     public void setResourcePack(UUID uuid) {
+        setResourcePack(uuid, getURL());
+    }
+
+    /**
+     * Sends this pack using a different URL. The pack ID and hash stay the same, so the client
+     * treats it as the same pack (e.g. when retrying a failed download from a mirror).
+     */
+    public void setResourcePack(UUID uuid, String urlOverride) {
         final int delay = velocityPlugin.getConfig().getInt("delay-pack-sending-by");
         if (delay > 0) {
-            velocityPlugin.getScheduler().executeDelayed(() -> runSetResourcePack(uuid), delay);
+            velocityPlugin.getScheduler().executeDelayed(() -> runSetResourcePack(uuid, urlOverride), delay);
         } else {
-            runSetResourcePack(uuid);
+            runSetResourcePack(uuid, urlOverride);
         }
     }
 
-    private void runSetResourcePack(UUID uuid) {
+    private void runSetResourcePack(UUID uuid, String url) {
         final Player player = velocityPlugin.getServer().getPlayer(uuid).orElse(null);
         if (player == null) return;
 
         ResourcePackInfo.Builder infoBuilder = velocityPlugin.getServer()
-                .createResourcePackBuilder(getURL())
+                .createResourcePackBuilder(url)
                 .setHash(getHashSum())
                 .setId(this.uuid)
                 .setShouldForce(velocityPlugin.getConfig().getBoolean("use-new-force-pack-screen", true));
@@ -80,6 +88,9 @@ public final class VelocityResourcePack extends ResourcePack {
 
         final ResourcePackInfo built = infoBuilder.build();
         player.sendResourcePackOffer(built);
+        if (!url.equals(getURL())) {
+            velocityPlugin.log("Sending fallback resource pack to %s via %s", player.getUsername(), url);
+        }
         if (group != null) {
             velocityPlugin.log("Sending resource pack %s to %s", group, player.getUsername());
         } else {
