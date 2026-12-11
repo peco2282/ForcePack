@@ -15,6 +15,9 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * {@link FallbackAttempts} の試行回数の管理のテスト。複数スレッドから同時に確保しても、同じミラーを二重に使わないことも確認する。
+ */
 class FallbackAttemptsTest {
 
     private final UUID player = UUID.randomUUID();

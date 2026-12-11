@@ -9,6 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * {@link FallbackSettings#of} での値の正規化（ステータス名の大文字化、{@code DECLINED} の除外など）のテスト。
+ */
 class FallbackSettingsTest {
 
     @Test

@@ -11,7 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Follows the scenarios of the design document (section 5) through {@link FallbackPlanner#plan}.
+ * 設計書 5 章の想定状況を、{@link FallbackPlanner#plan} を通して確認するテスト。
+ * 各テストのコメントの番号（#1 など）は、設計書の表の番号に対応する。
  */
 class FallbackScenarioTest {
 
@@ -95,7 +96,7 @@ class FallbackScenarioTest {
         final FallbackSettings s = enabled("https://m/{hash}.zip");
         assertTrue(plan(s, "FAILED_DOWNLOAD", HASH_A, packA).isPresent());
         assertFalse(plan(s, "FAILED_DOWNLOAD", HASH_A, packA).isPresent());
-        attempts.clear(player); // DisconnectEvent / new send on server switch
+        attempts.clear(player); // 切断時（DisconnectEvent）やサーバー移動で送信し直すときと同じ
         assertTrue(plan(s, "FAILED_DOWNLOAD", HASH_A, packA).isPresent());
     }
 

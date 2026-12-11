@@ -15,7 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Reads {@link FallbackSettings} from real TOML, the same way the plugin reads config.toml.
+ * 実際の TOML を、プラグインが config.toml を読むのと同じ方法で読み込み、
+ * {@link FallbackSettings#from} と {@link FallbackSettings#merge}（グループ・サーバーごとの上書き）を確認するテスト。
  */
 class FallbackSettingsTomlTest {
 

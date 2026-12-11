@@ -21,23 +21,37 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * Re-sends a resource pack from a mirror URL when the client fails to download it.
- * The pack ID and hash are kept, so the existing waiting / configuration phase handling carries on unchanged.
+ * リソースパックのダウンロードに失敗したとき、同じパックをミラーの URL から送り直す。
+ *
+ * <p>パックの UUID とハッシュはそのままで URL だけを差し替えるので、{@code PackHandler} の待機状態や
+ * 設定フェーズの保留は変わらずに続く。ミラーを使い切ったときだけ、既存の actions（kick など）に処理を任せる。</p>
+ *
+ * <p>{@link ForcePackVelocity} が {@code PackHandler} より先に 1 つだけ生成し、
+ * {@code ResourcePackListener#onPackStatus} から {@link #tryFallback} が呼ばれる。</p>
  */
 public final class FallbackHandler {
 
     private final ForcePackVelocity plugin;
     private final FallbackAttempts attempts = new FallbackAttempts();
+    /** ルートの {@code [fallback]} の設定。{@link #reload()} で作り直す。 */
     private volatile FallbackSettings settings = FallbackSettings.disabled();
 
+    /**
+     * ハンドラを作り、切断時に試行回数を消すためのリスナーを登録する。
+     *
+     * @param plugin プラグイン本体
+     */
     public FallbackHandler(final ForcePackVelocity plugin) {
         this.plugin = plugin;
         plugin.getServer().getEventManager().register(plugin, DisconnectEvent.class, event -> clear(event.getPlayer()));
     }
 
     /**
-     * Re-reads the {@code [fallback]} section and its per group / server overrides.
-     * Called whenever resource packs are (re)loaded.
+     * {@code [fallback]} と、グループ・サーバーごとの上書きを読み直す。
+     * リソースパックを読み込むたび（起動時とリロード時）に呼ばれる。
+     *
+     * <p>あわせて、各セクションの {@code statuses} を検証して警告を出し、
+     * {@code verify-mirrors} が有効なパックについてはミラーの検証を非同期で始める。</p>
      */
     public void reload() {
         final FallbackSettings root = FallbackSettings.from(plugin.getConfig().getConfig("fallback"));
@@ -80,15 +94,20 @@ public final class FallbackHandler {
     }
 
     /**
-     * Returns the effective settings for a pack whose config section is {@code packRoot}
-     * ({@code global-pack}, {@code groups.<name>} or {@code servers.<name>}).
+     * パックに適用される設定を返す。ルートの {@code [fallback]} に、そのパックのセクションの
+     * {@code fallback} テーブルを上書きしたもの。
+     *
+     * @param packRoot パックを定義したセクション（{@code global-pack}・{@code groups.<name>}・{@code servers.<name>}）。
+     *                 null の場合はルートの設定をそのまま返す
+     * @return そのパックに適用される設定
      */
     public FallbackSettings getSettings(@Nullable VelocityConfig packRoot) {
         return FallbackSettings.merge(settings, packRoot == null ? null : packRoot.getConfig("fallback"));
     }
 
     /**
-     * All {@code fallback} sections of the config, keyed by their path: the root one first, then the overrides.
+     * 設定ファイル中のすべての {@code fallback} セクションを、パスをキーにして返す。
+     * ルートのものが先頭で、そのあとに上書き用のセクションが続く。
      */
     private Map<String, VelocityConfig> fallbackSections() {
         final Map<String, VelocityConfig> sections = new LinkedHashMap<>();
@@ -112,6 +131,9 @@ public final class FallbackHandler {
         if (section != null) sections.put(key, section);
     }
 
+    /**
+     * {@code statuses} に書かれた値を確認し、{@code DECLINED} や存在しないステータス名があれば警告を出す。
+     */
     private void validateStatuses(String label, List<String> configured) {
         final Set<String> known = Arrays.stream(PlayerResourcePackStatusEvent.Status.values())
                 .map(Enum::name)
@@ -126,8 +148,10 @@ public final class FallbackHandler {
         }
     }
 
+    /**
+     * ミラーの検証を非同期で行い、問題があれば警告を出す。プロキシの起動やリロードは待たせない。
+     */
     private void verifyMirrors(List<MirrorVerifier.Target> targets) {
-        // Async, so the proxy start (or reload) is not delayed by downloads
         plugin.getServer().getScheduler().buildTask(plugin, () -> {
             final List<MirrorVerifier.Result> results = MirrorVerifier.verify(targets, MirrorVerifier.http());
             int failed = 0;
@@ -141,9 +165,15 @@ public final class FallbackHandler {
     }
 
     /**
-     * Tries to re-send the pack from the next mirror.
+     * 次のミラーからパックを送り直してみる。
      *
-     * @return true if the pack was re-sent; the caller must then skip the configured actions
+     * <p>送り直したときは、debug 設定に関係なく info ログを 1 行出し、{@code commands} を実行する。</p>
+     *
+     * @param player プレイヤー
+     * @param status クライアントが返したステータス
+     * @param pack   対象のパック
+     * @param root   パックを定義したセクション（上書きの解決に使う）
+     * @return 送り直した場合は true。このとき呼び出し側は actions・kick・待機の解除を行ってはいけない
      */
     public boolean tryFallback(Player player, PlayerResourcePackStatusEvent.Status status, ResourcePack pack, @Nullable VelocityConfig root) {
         if (!(pack instanceof VelocityResourcePack)) return false;
@@ -175,10 +205,21 @@ public final class FallbackHandler {
         return true;
     }
 
+    /**
+     * 1 つのパックの試行回数を消す。そのパックの結果が確定したときに呼ぶ。
+     *
+     * @param player プレイヤー
+     * @param packId パックの UUID
+     */
     public void reset(Player player, UUID packId) {
         attempts.reset(player.getUniqueId(), packId);
     }
 
+    /**
+     * プレイヤーの試行回数をすべて消す。切断時と、新しく送信を始めるとき（サーバー移動など）に呼ぶ。
+     *
+     * @param player プレイヤー
+     */
     public void clear(Player player) {
         attempts.clear(player.getUniqueId());
     }

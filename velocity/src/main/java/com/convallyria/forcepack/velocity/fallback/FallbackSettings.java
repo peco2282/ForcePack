@@ -12,18 +12,28 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Immutable settings of the {@code [fallback]} config section.
+ * {@code [fallback]} セクションの設定を表す不変の値オブジェクト。
+ *
+ * <p>ルートの {@code [fallback]} に加えて、{@code global-pack.fallback}・{@code groups.<name>.fallback}・
+ * {@code servers.<name>.fallback} による上書きを {@link #merge(FallbackSettings, VelocityConfig)} で合成できる。</p>
+ *
+ * <p>インスタンスは {@link #of} を通して作られ、ステータス名は大文字にそろえられ、
+ * {@link #EXCLUDED_STATUSES} と空のミラーは取り除かれる。</p>
  */
 public final class FallbackSettings {
 
     /**
-     * Statuses that can never trigger a fallback. A declined pack was refused by the player,
-     * so sending it again would only loop.
+     * 設定に書かれていてもフォールバックの対象にしないステータス。
+     * {@code DECLINED} はプレイヤー自身が拒否したものなので、送り直すと拒否と再送が無限に続いてしまう。
      */
     public static final Set<String> EXCLUDED_STATUSES = Set.of("DECLINED");
 
+    /**
+     * {@code statuses} が書かれていないときに使うステータス。
+     */
     public static final List<String> DEFAULT_STATUSES = List.of("FAILED_DOWNLOAD", "INVALID_URL");
 
+    /** 無効の設定。セクションがないときに使う。上書きで有効にされたときのために、ステータスは既定値を持たせておく。 */
     private static final FallbackSettings DISABLED = new FallbackSettings(false, Set.copyOf(DEFAULT_STATUSES), List.of(), List.of(), false);
 
     private final boolean enabled;
@@ -40,13 +50,27 @@ public final class FallbackSettings {
         this.verifyMirrors = verifyMirrors;
     }
 
+    /**
+     * 無効の設定を返す。
+     *
+     * @return フォールバックを一切行わない設定
+     */
     public static FallbackSettings disabled() {
         return DISABLED;
     }
 
     /**
-     * Creates settings from raw values. Status names are upper-cased and {@link #EXCLUDED_STATUSES} are dropped.
-     * Blank mirror templates are ignored.
+     * 生の値から設定を作る。
+     *
+     * <p>ステータス名は前後の空白を除いて大文字にし、空のものと {@link #EXCLUDED_STATUSES} は除く。
+     * 空白だけのミラーも除く。</p>
+     *
+     * @param enabled       フォールバックを有効にするか
+     * @param statuses      フォールバックの対象にするステータス名
+     * @param mirrors       ミラー URL のテンプレート（上から順に試す）
+     * @param commands      送り直すたびに実行するコンソールコマンド
+     * @param verifyMirrors 読み込み時にミラーを検証するか
+     * @return 作成した設定
      */
     public static FallbackSettings of(boolean enabled, Collection<String> statuses, List<String> mirrors, List<String> commands, boolean verifyMirrors) {
         final Set<String> normalised = new LinkedHashSet<>();
@@ -71,15 +95,22 @@ public final class FallbackSettings {
     }
 
     /**
-     * Reads the settings from a {@code [fallback]} section. A missing section means fallback is disabled.
+     * {@code [fallback]} セクションから設定を読み込む。
+     *
+     * @param section {@code [fallback]} セクション。null（セクションがない）の場合は無効の設定を返す
+     * @return 読み込んだ設定。書かれていないキーは既定値になる
      */
     public static FallbackSettings from(@Nullable VelocityConfig section) {
         return merge(DISABLED, section);
     }
 
     /**
-     * Overrides {@code base} with the keys present in {@code override} (e.g. {@code groups.<name>.fallback}).
-     * Keys missing from {@code override} keep the value of {@code base}.
+     * {@code base} を、{@code override} に書かれているキーだけで上書きした設定を返す。
+     * {@code override} に書かれていないキーは {@code base} の値をそのまま使う。
+     *
+     * @param base     元になる設定（通常はルートの {@code [fallback]}）
+     * @param override 上書きするセクション（例: {@code groups.<name>.fallback}）。null なら {@code base} をそのまま返す
+     * @return 合成した設定
      */
     public static FallbackSettings merge(FallbackSettings base, @Nullable VelocityConfig override) {
         if (override == null) return base;
@@ -90,26 +121,47 @@ public final class FallbackSettings {
                 override.get("verify-mirrors") != null ? override.getBoolean("verify-mirrors", base.verifyMirrors) : base.verifyMirrors);
     }
 
+    /**
+     * @return フォールバックが有効か
+     */
     public boolean isEnabled() {
         return enabled;
     }
 
+    /**
+     * @return フォールバックの対象にするステータス名（大文字、{@code DECLINED} を含まない）
+     */
     public Set<String> getStatuses() {
         return statuses;
     }
 
+    /**
+     * 指定したステータスでフォールバックを行うかどうかを返す。
+     *
+     * @param status ステータス名（大文字・小文字は問わない）
+     * @return 有効で、かつ対象のステータスなら true
+     */
     public boolean appliesTo(String status) {
         return enabled && statuses.contains(status.toUpperCase(Locale.ROOT));
     }
 
+    /**
+     * @return ミラー URL のテンプレート（試す順）
+     */
     public List<String> getMirrors() {
         return mirrors;
     }
 
+    /**
+     * @return 送り直すたびに実行するコンソールコマンド
+     */
     public List<String> getCommands() {
         return commands;
     }
 
+    /**
+     * @return 読み込み時にミラーを検証するか
+     */
     public boolean isVerifyMirrors() {
         return verifyMirrors;
     }

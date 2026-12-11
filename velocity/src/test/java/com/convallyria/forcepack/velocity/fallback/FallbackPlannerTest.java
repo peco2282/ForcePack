@@ -9,6 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * {@link FallbackPlanner} のプレースホルダ置換と、ミラー URL の選び方のテスト。
+ */
 class FallbackPlannerTest {
 
     private static final String HASH = "7c02F87a303ad0717494d5d7ff71d3006fbd9ee0";

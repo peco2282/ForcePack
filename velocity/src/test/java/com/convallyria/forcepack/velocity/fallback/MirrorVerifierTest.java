@@ -20,7 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Runs the mirror check against a local HTTP server, through the same download code as verify-resource-packs.
+ * {@link MirrorVerifier} のテスト。ローカルの HTTP サーバーを立て、{@code verify-resource-packs} と同じダウンロード処理で
+ * 正しいファイル・違うファイル・403 の場合を確認する。
  */
 class MirrorVerifierTest {
 
@@ -87,7 +88,7 @@ class MirrorVerifierTest {
 
     @Test
     void missingFileIsReportedAsMismatch() {
-        // The mirror answers, but with a different file than the one named after the hash (forgot to upload the new pack)
+        // ミラーは応答するが、ハッシュ名のファイルとは別物を返す（新しいパックの置き忘れ）
         final MirrorVerifier.Result result = MirrorVerifier.verify(
                 List.of(new MirrorVerifier.Target("0000000000000000000000000000000000000000", List.of(base + "/good/{hash}.zip"))), MirrorVerifier.http()).get(0);
         assertFalse(result.ok());

@@ -7,7 +7,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Pure logic deciding which mirror URL to send next. Has no dependency on the Velocity API.
+ * 次にどのミラー URL で送り直すかを決める、純粋なロジック。
+ *
+ * <p>Velocity API に依存しないので、単体テストでそのまま動かせる。
+ * 実際の送信やログ出力は {@link FallbackHandler} が行う。</p>
  */
 public final class FallbackPlanner {
 
@@ -15,12 +18,13 @@ public final class FallbackPlanner {
     }
 
     /**
-     * Returns the URL to send for the given fallback attempt, or empty once every mirror has been used.
+     * 指定した回のフォールバックで送る URL を返す。
      *
-     * @param settings      the fallback settings
-     * @param hash          the SHA-1 hash of the pack
-     * @param attemptIndex  how many mirrors have already been used (0 for the first fallback)
-     * @param mc164316Fix   the value of {@code enable-mc-164316-fix}; when true, {@code #<hash>} is appended
+     * @param settings     フォールバックの設定
+     * @param hash         パックの SHA-1 ハッシュ
+     * @param attemptIndex これまでに使ったミラーの数（最初のフォールバックは 0）
+     * @param mc164316Fix  ルート設定 {@code enable-mc-164316-fix} の値。true なら URL の末尾に {@code #<hash>} を付ける
+     * @return 送る URL。設定が無効、またはミラーを使い切った場合は empty
      */
     public static Optional<String> nextUrl(FallbackSettings settings, String hash, int attemptIndex, boolean mc164316Fix) {
         if (!settings.isEnabled()) return Optional.empty();
@@ -35,10 +39,17 @@ public final class FallbackPlanner {
     }
 
     /**
-     * Decides whether a pack status should be answered by re-sending the pack from a mirror,
-     * and if so claims the next mirror in {@code attempts}.
+     * 受け取ったステータスに対して、ミラーから送り直すかどうかを決める。
+     * 送り直す場合は、{@code attempts} から次のミラーを原子的に確保する。
      *
-     * @return the re-send to perform, or empty when the configured actions should run as before
+     * @param settings    そのパックに適用される設定（上書きを反映済みのもの）
+     * @param status      クライアントが返したステータス名
+     * @param hash        パックの SHA-1 ハッシュ
+     * @param player      プレイヤーの UUID
+     * @param pack        パックの UUID
+     * @param attempts    試行回数の記録
+     * @param mc164316Fix ルート設定 {@code enable-mc-164316-fix} の値
+     * @return 行う送り直し。既存の actions（kick など）に任せるべき場合は empty
      */
     public static Optional<Plan> plan(FallbackSettings settings, String status, String hash, UUID player, UUID pack,
                                       FallbackAttempts attempts, boolean mc164316Fix) {
@@ -52,18 +63,22 @@ public final class FallbackPlanner {
     }
 
     /**
-     * A re-send from a mirror.
+     * ミラーからの送り直し 1 回分。
      *
-     * @param url     the URL to send
-     * @param attempt the fallback attempt, starting at 1
-     * @param total   the number of mirrors
+     * @param url     送る URL
+     * @param attempt 何回目のフォールバックか（1 始まり）
+     * @param total   ミラーの数
      */
     public record Plan(String url, int attempt, int total) {
     }
 
     /**
-     * Replaces the hash placeholders in a URL template, following the same rules as the resource pack URLs.
-     * When the hash is null or empty, the template is returned unchanged.
+     * URL テンプレートのハッシュ用プレースホルダを置き換える。
+     * リソースパックの URL と同じ規則（{@code {hash}} {@code {HASH}} {@code {hash_lower}} {@code %hash%} {@code %HASH%}）に従う。
+     *
+     * @param template URL テンプレート
+     * @param hash     パックの SHA-1 ハッシュ
+     * @return 置き換えた URL。ハッシュが null または空の場合はテンプレートをそのまま返す
      */
     public static String expand(String template, @Nullable String hash) {
         if (hash == null || hash.isEmpty()) return template;

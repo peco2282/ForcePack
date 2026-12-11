@@ -662,6 +662,10 @@ public class ForcePackVelocity implements ForcePackPlatform {
         return Optional.empty();
     }
 
+    /**
+     * Returns the handler that re-sends failed resource packs from fallback mirrors.
+     * It is created before the {@link PackHandler}.
+     */
     public FallbackHandler getFallbackHandler() {
         return fallbackHandler;
     }
