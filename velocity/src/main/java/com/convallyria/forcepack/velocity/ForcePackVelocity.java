@@ -11,6 +11,7 @@ import com.convallyria.forcepack.api.utils.HashingUtil;
 import com.convallyria.forcepack.api.verification.ResourcePackURLData;
 import com.convallyria.forcepack.velocity.command.Commands;
 import com.convallyria.forcepack.velocity.config.VelocityConfig;
+import com.convallyria.forcepack.velocity.fallback.FallbackPlanner;
 import com.convallyria.forcepack.velocity.handler.PackHandler;
 import com.convallyria.forcepack.velocity.listener.ResourcePackListener;
 import com.convallyria.forcepack.velocity.resourcepack.VelocityResourcePack;
@@ -281,13 +282,7 @@ public class ForcePackVelocity implements ForcePackPlatform {
         AtomicInteger sizeInMB = new AtomicInteger();
 
         url = this.checkLocalHostUrl(url);
-        if (hash != null && !hash.isEmpty()) {
-            url = url.replace("{hash}", hash)
-                     .replace("{HASH}", hash.toUpperCase())
-                     .replace("{hash_lower}", hash.toLowerCase())
-                     .replace("%hash%", hash)
-                     .replace("%HASH%", hash.toUpperCase());
-        }
+        url = FallbackPlanner.expand(url, hash);
         this.checkValidEnding(url);
         this.checkForRehost(url, name);
 
@@ -489,13 +484,7 @@ public class ForcePackVelocity implements ForcePackPlatform {
 
     private void registerGlobalResourcePack(VelocityConfig globalPack, @Nullable ResourcePackVersion version, String url, String hash) {
         url = this.checkLocalHostUrl(url);
-        if (hash != null && !hash.isEmpty()) {
-            url = url.replace("{hash}", hash)
-                     .replace("{HASH}", hash.toUpperCase())
-                     .replace("{hash_lower}", hash.toLowerCase())
-                     .replace("%hash%", hash)
-                     .replace("%HASH%", hash.toUpperCase());
-        }
+        url = FallbackPlanner.expand(url, hash);
         this.checkValidEnding(url);
         this.checkForRehost(url, "global-pack");
 
