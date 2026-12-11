@@ -77,6 +77,30 @@ debug = false
     # port-on-url defines whether to use the port in the URL (set to false when this service is behind a web proxy)
     port-on-url = true
 
+# Fallback for failed resource pack downloads.
+# When a player's client fails to download a pack (e.g. their IP is blocked by the pack host),
+# the same pack (same SHA-1 hash) is re-sent from the mirror URLs below, in order.
+# The configured actions (e.g. kick) only run once every mirror has failed.
+# Each mirror must serve exactly the same file as the original URL.
+[fallback]
+    # Whether to enable the fallback
+    enabled = false
+    # The statuses that trigger a fallback (names of PlayerResourcePackStatusEvent.Status).
+    # DECLINED is never used, as re-sending a pack the player declined would loop forever.
+    statuses = [ "FAILED_DOWNLOAD", "INVALID_URL" ]
+    # Mirror URL templates, tried from top to bottom.
+    # Placeholders: {hash} {HASH} {hash_lower} %hash% %HASH% (the same as resource pack URLs).
+    # enable-mc-164316-fix applies to these URLs as well.
+    mirrors = [
+        "https://packs.example.com/{hash}.zip"
+    ]
+    # Whether to check on load (and reload) that every mirror serves each pack with the correct hash.
+    # Problems are only logged as warnings, they never stop the proxy from starting.
+    verify-mirrors = false
+    # Console commands to run every time a pack is re-sent from a mirror.
+    # Placeholders: [player] [url] [attempt] (starting at 1) [hash]
+    commands = []
+
 [unload-pack]
     # Whether to send an empty resource pack when joining a server without one configured, and the player has one applied
     enable = true
