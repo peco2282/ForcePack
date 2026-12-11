@@ -33,7 +33,7 @@ repositories {
     maven("https://s01.oss.sonatype.org/content/repositories/snapshots/")
 }
 
-project.version = "1.3.75-kuripa"
+project.version = "1.3.76-kuripa"
 
 java {
     toolchain.languageVersion.set(JavaLanguageVersion.of(21))
