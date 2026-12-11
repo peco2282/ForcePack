@@ -98,6 +98,16 @@ public class ResourcePackListener {
 
         if (tryValidateHacks(player, status, root)) return;
 
+        if (plugin.getFallbackHandler().tryFallback(player, status, packByServer, root)) {
+            // Re-sent from a mirror: keep waiting, and don't run actions / kick / notify downstream yet
+            return;
+        }
+
+        if (status != PlayerResourcePackStatusEvent.Status.ACCEPTED && status != PlayerResourcePackStatusEvent.Status.DOWNLOADED) {
+            // Final result for this pack, forget its fallback attempts
+            plugin.getFallbackHandler().reset(player, packByServer.getUUID());
+        }
+
         final VelocityConfig actions = root.getConfig("actions").getConfig(status.name());
         if (actions != null) {
             for (String cmd : actions.getStringList("commands")) {

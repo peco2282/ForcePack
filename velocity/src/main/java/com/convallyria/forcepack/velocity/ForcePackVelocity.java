@@ -11,6 +11,7 @@ import com.convallyria.forcepack.api.utils.HashingUtil;
 import com.convallyria.forcepack.api.verification.ResourcePackURLData;
 import com.convallyria.forcepack.velocity.command.Commands;
 import com.convallyria.forcepack.velocity.config.VelocityConfig;
+import com.convallyria.forcepack.velocity.fallback.FallbackHandler;
 import com.convallyria.forcepack.velocity.fallback.FallbackPlanner;
 import com.convallyria.forcepack.velocity.handler.PackHandler;
 import com.convallyria.forcepack.velocity.listener.ResourcePackListener;
@@ -106,6 +107,7 @@ public class ForcePackVelocity implements ForcePackPlatform {
 
     private VelocityConfig config;
     private PackHandler packHandler;
+    private FallbackHandler fallbackHandler;
     private final Set<ResourcePack> globalResourcePacks = new LinkedHashSet<>();
     private final Set<ResourcePack> resourcePacks = new LinkedHashSet<>();
     /**
@@ -139,6 +141,7 @@ public class ForcePackVelocity implements ForcePackPlatform {
             }
         }
 
+        this.fallbackHandler = new FallbackHandler(this);
         this.packHandler = new PackHandler(this);
         this.loadResourcePacks(null);
         this.registerListeners();
@@ -206,6 +209,8 @@ public class ForcePackVelocity implements ForcePackPlatform {
         }
 
         addResourcePacks(player, "servers");
+
+        if (fallbackHandler != null) fallbackHandler.reload();
 
         if (!verifyPacks) {
             logger.info("Loaded {} resource packs without verification.", resourcePacks.size() + groupPackTemplates.size());
@@ -654,6 +659,10 @@ public class ForcePackVelocity implements ForcePackPlatform {
 
         log("No valid resource packs found");
         return Optional.empty();
+    }
+
+    public FallbackHandler getFallbackHandler() {
+        return fallbackHandler;
     }
 
     public PackHandler getPackHandler() {
