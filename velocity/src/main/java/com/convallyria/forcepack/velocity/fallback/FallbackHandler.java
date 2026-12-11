@@ -16,10 +16,8 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
@@ -29,8 +27,7 @@ import java.util.stream.Collectors;
 public final class FallbackHandler {
 
     private final ForcePackVelocity plugin;
-    /** player -> pack -> number of mirrors already used */
-    private final Map<UUID, Map<UUID, Integer>> attempts = new ConcurrentHashMap<>();
+    private final FallbackAttempts attempts = new FallbackAttempts();
     private volatile FallbackSettings settings = FallbackSettings.disabled();
 
     public FallbackHandler(final ForcePackVelocity plugin) {
@@ -107,56 +104,40 @@ public final class FallbackHandler {
      * @return true if the pack was re-sent; the caller must then skip the configured actions
      */
     public boolean tryFallback(Player player, PlayerResourcePackStatusEvent.Status status, ResourcePack pack, @Nullable VelocityConfig root) {
-        final FallbackSettings settings = this.settings;
-        if (!settings.appliesTo(status.name())) return false;
         if (!(pack instanceof VelocityResourcePack)) return false;
         if (!player.isActive()) return false;
 
-        final int total = settings.getMirrors().size();
-        if (total == 0) return false;
-
-        // Claim the next attempt atomically, so concurrent statuses never send the same mirror twice
-        final int[] claimed = {-1};
-        attempts.computeIfAbsent(player.getUniqueId(), k -> new ConcurrentHashMap<>())
-                .compute(pack.getUUID(), (k, used) -> {
-                    final int n = used == null ? 0 : used;
-                    if (n >= total) return used;
-                    claimed[0] = n;
-                    return n + 1;
-                });
-        if (claimed[0] < 0) {
-            plugin.log("All %d fallback mirror(s) used for %s (pack %s), running configured actions.", total, player.getUsername(), pack.getUUID());
+        final FallbackSettings settings = this.settings;
+        final boolean mc164316Fix = plugin.getConfig().getBoolean("enable-mc-164316-fix", false);
+        final FallbackPlanner.Plan plan = FallbackPlanner.plan(settings, status.name(), pack.getHash(),
+                player.getUniqueId(), pack.getUUID(), attempts, mc164316Fix).orElse(null);
+        if (plan == null) {
+            if (settings.appliesTo(status.name())) {
+                plugin.log("No fallback mirror left for %s (pack %s), running configured actions.", player.getUsername(), pack.getUUID());
+            }
             return false;
         }
 
-        final boolean mc164316Fix = plugin.getConfig().getBoolean("enable-mc-164316-fix", false);
-        final String url = FallbackPlanner.nextUrl(settings, pack.getHash(), claimed[0], mc164316Fix).orElse(null);
-        if (url == null) return false;
-
-        final int attempt = claimed[0] + 1;
-        plugin.getLogger().info("Fallback {}/{} for {} (pack {}, status {}): {}", attempt, total, player.getUsername(), pack.getUUID(), status, url);
+        plugin.getLogger().info("Fallback {}/{} for {} (pack {}, status {}): {}", plan.attempt(), plan.total(), player.getUsername(), pack.getUUID(), status, plan.url());
 
         final CommandSource console = plugin.getServer().getConsoleCommandSource();
         for (String cmd : settings.getCommands()) {
             plugin.getServer().getCommandManager().executeAsync(console, cmd
                     .replace("[player]", player.getUsername())
-                    .replace("[url]", url)
-                    .replace("[attempt]", String.valueOf(attempt))
+                    .replace("[url]", plan.url())
+                    .replace("[attempt]", String.valueOf(plan.attempt()))
                     .replace("[hash]", pack.getHash()));
         }
 
-        ((VelocityResourcePack) pack).setResourcePack(player.getUniqueId(), url);
+        ((VelocityResourcePack) pack).setResourcePack(player.getUniqueId(), plan.url());
         return true;
     }
 
     public void reset(Player player, UUID packId) {
-        attempts.computeIfPresent(player.getUniqueId(), (k, packs) -> {
-            packs.remove(packId);
-            return packs.isEmpty() ? null : packs;
-        });
+        attempts.reset(player.getUniqueId(), packId);
     }
 
     public void clear(Player player) {
-        attempts.remove(player.getUniqueId());
+        attempts.clear(player.getUniqueId());
     }
 }

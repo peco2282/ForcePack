@@ -24,6 +24,14 @@ dependencies {
     implementation("org.incendo:cloud-velocity:2.0.1") {
         exclude("org.checkerframework")
     }
+
+    testImplementation("org.junit.jupiter:junit-jupiter:5.10.1")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    testImplementation("com.electronwill.night-config:toml:3.8.0")
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
 
 tasks.shadowJar {

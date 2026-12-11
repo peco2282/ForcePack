@@ -4,6 +4,7 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Pure logic deciding which mirror URL to send next. Has no dependency on the Velocity API.
@@ -31,6 +32,33 @@ public final class FallbackPlanner {
             url = url + "#" + hash;
         }
         return Optional.of(url);
+    }
+
+    /**
+     * Decides whether a pack status should be answered by re-sending the pack from a mirror,
+     * and if so claims the next mirror in {@code attempts}.
+     *
+     * @return the re-send to perform, or empty when the configured actions should run as before
+     */
+    public static Optional<Plan> plan(FallbackSettings settings, String status, String hash, UUID player, UUID pack,
+                                      FallbackAttempts attempts, boolean mc164316Fix) {
+        if (!settings.appliesTo(status)) return Optional.empty();
+        final int total = settings.getMirrors().size();
+        if (total == 0) return Optional.empty();
+
+        final int index = attempts.claim(player, pack, total);
+        if (index < 0) return Optional.empty();
+        return nextUrl(settings, hash, index, mc164316Fix).map(url -> new Plan(url, index + 1, total));
+    }
+
+    /**
+     * A re-send from a mirror.
+     *
+     * @param url     the URL to send
+     * @param attempt the fallback attempt, starting at 1
+     * @param total   the number of mirrors
+     */
+    public record Plan(String url, int attempt, int total) {
     }
 
     /**
